@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f6f7fb;
+  --surface: #ffffff;
+  --subtle: #eef0f6;
+  --line: #dde1ea;
+  --ink: #161a23;
+  --muted: #5f6676;
+  --brand: #4f46e5;
+  --brand-strong: #4338ca;
+  --success: #0f8a5f;
+  --warning: #b45309;
+  --danger: #c62f3b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1117;
+    --surface: #161b24;
+    --subtle: #1f2532;
+    --line: #2b3242;
+    --ink: #eef1f7;
+    --muted: #9aa3b5;
+    --brand: #8b85ff;
+    --brand-strong: #a29dff;
+    --success: #3ecf8e;
+    --warning: #f0a54a;
+    --danger: #ff6b76;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --font-sans: var(--font-heebo), system-ui, sans-serif;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+input[type="time"],
+input[type="date"] {
+  color-scheme: light dark;
+}

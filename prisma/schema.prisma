@@ -1,0 +1,209 @@
+// Professional scheduling marketplace — data model.
+// All instants are stored in UTC. Wall-clock values (weekly hours, exception
+// dates) are interpreted in the professional's IANA timezone.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum Role {
+  CLIENT
+  PRO
+  ADMIN
+}
+
+enum BookingStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+}
+
+enum NotificationType {
+  CONFIRMATION
+  REMINDER_24H
+  REMINDER_2H
+  CANCELLATION
+}
+
+enum CalendarProvider {
+  GOOGLE
+  MICROSOFT
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  phone        String?
+  passwordHash String
+  role         Role     @default(CLIENT)
+  locale       String   @default("en")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  professional        ProfessionalProfile?
+  bookings            Booking[]            @relation("ClientBookings")
+  calendarConnections CalendarConnection[]
+}
+
+model Category {
+  id        String @id @default(cuid())
+  slug      String @unique
+  nameEn    String
+  nameHe    String
+  icon      String @default("")
+  sortOrder Int    @default(0)
+
+  professionals ProfessionalProfile[]
+}
+
+model ProfessionalProfile {
+  id                      String   @id @default(cuid())
+  userId                  String   @unique
+  slug                    String   @unique
+  displayName             String
+  bio                     String   @default("")
+  categoryId              String
+  city                    String   @default("")
+  address                 String   @default("")
+  timezone                String   @default("Asia/Jerusalem")
+  isPublished             Boolean  @default(false)
+  cancellationPolicyHours Int      @default(24)
+  minNoticeMinutes        Int      @default(60)
+  bookingWindowDays       Int      @default(60)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  user                   User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category               Category                @relation(fields: [categoryId], references: [id])
+  services               Service[]
+  availabilityRules      AvailabilityRule[]
+  availabilityExceptions AvailabilityException[]
+  bookings               Booking[]
+
+  @@index([categoryId])
+}
+
+model Service {
+  id             String   @id @default(cuid())
+  professionalId String
+  name           String
+  description    String   @default("")
+  durationMin    Int
+  bufferMin      Int      @default(0)
+  priceCents     Int      @default(0)
+  depositCents   Int      @default(0)
+  currency       String   @default("ILS")
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  professional ProfessionalProfile @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  bookings     Booking[]
+
+  @@index([professionalId])
+}
+
+/// Weekly working hours. weekday: 1 = Monday … 7 = Sunday (ISO / Luxon).
+/// startMinute/endMinute are minutes since local midnight (endMinute may be 1440).
+model AvailabilityRule {
+  id             String @id @default(cuid())
+  professionalId String
+  weekday        Int
+  startMinute    Int
+  endMinute      Int
+
+  professional ProfessionalProfile @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+
+  @@index([professionalId])
+}
+
+/// A specific local date that overrides the weekly hours: either closed, or custom hours.
+model AvailabilityException {
+  id             String  @id @default(cuid())
+  professionalId String
+  date           String // yyyy-MM-dd in the professional's timezone
+  isClosed       Boolean @default(true)
+  startMinute    Int?
+  endMinute      Int?
+  note           String  @default("")
+
+  professional ProfessionalProfile @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+
+  @@unique([professionalId, date])
+}
+
+model Booking {
+  id               String        @id @default(cuid())
+  professionalId   String
+  clientId         String
+  serviceId        String
+  startAt          DateTime
+  endAt            DateTime
+  /// Snapshot of the service buffer: the slot stays blocked until endAt + bufferMin.
+  bufferMin        Int           @default(0)
+  status           BookingStatus @default(CONFIRMED)
+  holdExpiresAt    DateTime?
+  notes            String        @default("")
+  priceCents       Int           @default(0)
+  currency         String        @default("ILS")
+  stripeSessionId  String?
+  amountPaidCents  Int           @default(0)
+  /// JSON map of provider -> external calendar event id (Phase 4).
+  externalEventIds String        @default("{}")
+  cancelledAt      DateTime?
+  cancelledBy      Role?
+  rescheduledToId  String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  professional  ProfessionalProfile @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  client        User                @relation("ClientBookings", fields: [clientId], references: [id], onDelete: Cascade)
+  service       Service             @relation(fields: [serviceId], references: [id])
+  notifications Notification[]
+
+  @@index([professionalId, startAt])
+  @@index([clientId, startAt])
+}
+
+model Notification {
+  id           String              @id @default(cuid())
+  bookingId    String
+  channel      NotificationChannel
+  type         NotificationType
+  recipient    String
+  scheduledFor DateTime
+  sentAt       DateTime?
+  error        String?
+  createdAt    DateTime            @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([sentAt, scheduledFor])
+}
+
+model CalendarConnection {
+  id              String           @id @default(cuid())
+  userId          String
+  provider        CalendarProvider
+  accessTokenEnc  String
+  refreshTokenEnc String
+  expiresAt       DateTime
+  calendarId      String           @default("primary")
+  createdAt       DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
+}
