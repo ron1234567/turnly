@@ -38,8 +38,9 @@ export async function addCategory(formData: FormData) {
 export async function setProPublished(formData: FormData) {
   const locale = localeFrom(formData);
   await requireAdminUser(locale);
-  await db.professionalProfile.update({
-    where: { id: String(formData.get("id")) },
+  // Closed profiles stay unpublished; only their owner can reopen them.
+  await db.professionalProfile.updateMany({
+    where: { id: String(formData.get("id")), closedAt: null },
     data: { isPublished: formData.get("publish") === "1" },
   });
   revalidatePath(`/${locale}`, "layout");

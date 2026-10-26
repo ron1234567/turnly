@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/pro-card";
-import { Badge, ButtonLink, Card, EmptyState } from "@/components/ui";
+import { Alert, Badge, ButtonLink, Card, EmptyState } from "@/components/ui";
 import { getI18n } from "@/i18n/server";
+import { getCurrentUser } from "@/lib/auth/dal";
 import { categoryName, formatMoney, minutesToHHMM, weekdayOrder } from "@/lib/format";
 import { getPublishedPro } from "@/lib/queries";
 
@@ -15,6 +16,8 @@ export default async function ProPage({ params }: PageProps<"/[locale]/p/[slug]"
   const { slug } = await params;
   const pro = await getPublishedPro(slug);
   if (!pro) notFound();
+  // Professionals can book other professionals, but not themselves.
+  const isOwner = (await getCurrentUser())?.professional?.id === pro.id;
 
   const hoursByDay = weekdayOrder(locale).map((weekday) => ({
     weekday,
@@ -26,6 +29,7 @@ export default async function ProPage({ params }: PageProps<"/[locale]/p/[slug]"
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
       <div className="flex flex-col gap-6">
+        {isOwner && <Alert tone="info">{t.pro.ownPage}</Alert>}
         <Card className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center">
           <Avatar name={pro.displayName} size="lg" />
           <div>
@@ -58,7 +62,13 @@ export default async function ProPage({ params }: PageProps<"/[locale]/p/[slug]"
                         </span>
                       </p>
                     </div>
-                    <ButtonLink href={`/${locale}/p/${pro.slug}/book/${service.id}`}>{t.pro.book}</ButtonLink>
+                    {isOwner ? (
+                      <ButtonLink variant="secondary" href={`/${locale}/pro/services`}>
+                        {t.pro.editServices}
+                      </ButtonLink>
+                    ) : (
+                      <ButtonLink href={`/${locale}/p/${pro.slug}/book/${service.id}`}>{t.pro.book}</ButtonLink>
+                    )}
                   </Card>
                 </li>
               ))}

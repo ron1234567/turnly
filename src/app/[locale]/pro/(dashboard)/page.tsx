@@ -18,7 +18,7 @@ type DashboardBooking = Awaited<ReturnType<typeof loadBookings>>[number];
 function loadBookings(professionalId: string, from: Date, to: Date) {
   return db.booking.findMany({
     where: { professionalId, startAt: { gte: from, lt: to }, status: { not: "CANCELLED" } },
-    include: { client: { select: { name: true, email: true, phone: true } }, service: { select: { name: true } } },
+    include: { client: { select: { name: true, email: true, phone: true, deletedAt: true } }, service: { select: { name: true } } },
     orderBy: { startAt: "asc" },
   });
 }
@@ -138,7 +138,7 @@ export default async function ProDashboardPage({ searchParams }: PageProps<"/[lo
                   {items.map((b) => (
                     <li key={b.id} className="rounded-md bg-brand/10 px-2 py-1 text-xs">
                       <span className="font-semibold" dir="ltr">{formatTime(b.startAt, zone, locale)}</span>{" "}
-                      <span className="text-muted">{b.client.name}</span>
+                      <span className="text-muted">{b.client.deletedAt ? t.common.deletedUser : b.client.name}</span>
                     </li>
                   ))}
                 </ul>
@@ -189,7 +189,13 @@ function BookingRow({
           <span className="font-normal text-muted">· {b.service.name}</span>
         </p>
         <p className="text-sm text-muted">
-          {b.client.name} · <span dir="ltr">{b.client.phone ?? b.client.email}</span>
+          {b.client.deletedAt ? (
+            t.common.deletedUser
+          ) : (
+            <>
+              {b.client.name} · <span dir="ltr">{b.client.phone ?? b.client.email}</span>
+            </>
+          )}
         </p>
         {b.notes && (
           <p className="mt-1 text-sm">

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { ProCard } from "@/components/pro-card";
-import { Button, ButtonLink, Card, EmptyState, Input, Select } from "@/components/ui";
+import { Alert, Button, ButtonLink, Card, EmptyState, Input, Select } from "@/components/ui";
 import { getI18n } from "@/i18n/server";
+import { getCurrentUser } from "@/lib/auth/dal";
 import { categoryName } from "@/lib/format";
 import { listCategories, searchProfessionals } from "@/lib/queries";
 
@@ -14,13 +15,17 @@ export default async function HomePage({ searchParams }: PageProps<"/[locale]">)
   const city = pick("city");
   const searching = Boolean(q || category || city);
 
-  const [categories, pros] = await Promise.all([
+  const [categories, pros, user] = await Promise.all([
     listCategories(),
     searchProfessionals({ q, category, city }),
+    getCurrentUser(),
   ]);
+  // Signed-in clients add a professional side to their existing account instead of signing up again.
+  const showProCta = !user || (user.role === "CLIENT" && !user.professional);
 
   return (
     <div className="flex flex-col gap-12">
+      {params.accountDeleted && <Alert>{t.danger.accountDeleted}</Alert>}
       <section className="rounded-3xl bg-gradient-to-br from-brand to-brand-strong px-6 py-12 text-white sm:px-12 sm:py-16">
         <h1 className="max-w-2xl text-3xl font-bold tracking-tight sm:text-5xl">{t.home.heroTitle}</h1>
         <p className="mt-4 max-w-xl text-base text-white/85 sm:text-lg">{t.home.heroSubtitle}</p>
@@ -70,15 +75,17 @@ export default async function HomePage({ searchParams }: PageProps<"/[locale]">)
         )}
       </section>
 
-      <Card className="flex flex-wrap items-center justify-between gap-4 p-6 sm:p-8">
-        <div>
-          <h2 className="text-xl font-semibold">{t.home.forProsTitle}</h2>
-          <p className="mt-1 text-muted">{t.home.forProsText}</p>
-        </div>
-        <ButtonLink href={`/${locale}/register?role=pro`} variant="secondary">
-          {t.home.forProsCta}
-        </ButtonLink>
-      </Card>
+      {showProCta && (
+        <Card className="flex flex-wrap items-center justify-between gap-4 p-6 sm:p-8">
+          <div>
+            <h2 className="text-xl font-semibold">{t.home.forProsTitle}</h2>
+            <p className="mt-1 text-muted">{t.home.forProsText}</p>
+          </div>
+          <ButtonLink href={user ? `/${locale}/pro/onboarding` : `/${locale}/register?role=pro`} variant="secondary">
+            {t.home.forProsCta}
+          </ButtonLink>
+        </Card>
+      )}
     </div>
   );
 }

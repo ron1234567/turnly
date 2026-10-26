@@ -1,6 +1,10 @@
+import { closeProProfileAction } from "@/app/actions/account";
+import { DangerZone } from "@/components/danger-zone";
 import { ProfileForm } from "@/components/pro/profile-form";
 import { Card, PageHeader } from "@/components/ui";
+import { format } from "@/i18n/config";
 import { getI18n } from "@/i18n/server";
+import { countUpcoming } from "@/lib/account";
 import { requirePro } from "@/lib/auth/dal";
 import { db } from "@/lib/db";
 import { categoryName } from "@/lib/format";
@@ -9,9 +13,10 @@ import { listCategories } from "@/lib/queries";
 export default async function SettingsPage() {
   const { locale, t } = await getI18n();
   const user = await requirePro(locale);
-  const [pro, categories] = await Promise.all([
+  const [pro, categories, upcoming] = await Promise.all([
     db.professionalProfile.findUniqueOrThrow({ where: { id: user.professional.id } }),
     listCategories(),
+    countUpcoming({ professionalId: user.professional.id }),
   ]);
 
   return (
@@ -38,6 +43,17 @@ export default async function SettingsPage() {
           }}
         />
       </Card>
+
+      <DangerZone
+        locale={locale}
+        action={closeProProfileAction}
+        title={t.danger.closeProTitle}
+        text={t.danger.closeProText}
+        consequence={upcoming > 0 ? format(t.danger.upcomingCancelled, { count: upcoming }) : undefined}
+        confirmLabel={t.danger.closeProConfirm}
+        passwordLabel={t.danger.passwordLabel}
+        understandLabel={t.danger.understand}
+      />
     </div>
   );
 }

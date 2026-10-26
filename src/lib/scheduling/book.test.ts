@@ -93,6 +93,26 @@ describe("booking", () => {
     expect(day.slots).toContain(slot);
   });
 
+  it("lets a professional book and cancel with another professional as a client", async () => {
+    const otherPro = await db.user.create({ data: { email: "pro2@test.local", name: "Other Pro", passwordHash: "x", role: "PRO" } });
+    const category = await db.category.findUniqueOrThrow({ where: { slug: "test" } });
+    await db.professionalProfile.create({
+      data: { userId: otherPro.id, slug: "other-pro", displayName: "Other Pro", categoryId: category.id, isPublished: true },
+    });
+
+    const slot = "2026-12-06T07:00:00.000Z";
+    const { booking } = await createBooking({ clientId: otherPro.id, serviceId, startAt: slot, now: NOW });
+    expect(booking.clientId).toBe(otherPro.id);
+
+    // Their PRO role doesn't give them the professional's rights over someone else's booking.
+    const tooLate = new Date(new Date(slot).getTime() - 3600_000);
+    await expect(cancelBooking(booking.id, { userId: otherPro.id, role: "PRO" }, tooLate)).rejects.toMatchObject({
+      code: "TOO_LATE_TO_CANCEL",
+    });
+    const cancelled = await cancelBooking(booking.id, { userId: otherPro.id, role: "PRO" }, NOW);
+    expect(cancelled.cancelledBy).toBe("CLIENT");
+  });
+
   it("reschedules by moving the booking in one step", async () => {
     const from = "2026-11-29T07:00:00.000Z";
     const to = "2026-11-29T08:00:00.000Z";

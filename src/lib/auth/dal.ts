@@ -8,8 +8,9 @@ import { readSessionUserId } from "./session";
 export const getCurrentUser = cache(async () => {
   const userId = await readSessionUserId();
   if (!userId) return null;
-  return db.user.findUnique({
-    where: { id: userId },
+  // A deleted account's session is dead even if its cookie is still valid.
+  const user = await db.user.findFirst({
+    where: { id: userId, deletedAt: null },
     select: {
       id: true,
       name: true,
@@ -18,10 +19,14 @@ export const getCurrentUser = cache(async () => {
       role: true,
       locale: true,
       professional: {
-        select: { id: true, slug: true, displayName: true, isPublished: true, timezone: true },
+        select: { id: true, slug: true, displayName: true, isPublished: true, timezone: true, closedAt: true },
       },
     },
   });
+  if (!user) return null;
+  // A closed professional profile is not a professional side (it can be reopened via onboarding).
+  const { professional, ...rest } = user;
+  return { ...rest, professional: professional && !professional.closedAt ? professional : null };
 });
 
 export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
@@ -32,16 +37,19 @@ export async function requireUser(locale: Locale, next?: string) {
   return user;
 }
 
-/** A user with the PRO role, whether or not they finished onboarding. */
-export async function requireProUser(locale: Locale) {
-  const user = await requireUser(locale, `/${locale}/pro`);
-  if (user.role !== "PRO") redirect(`/${locale}`);
+/**
+ * A client or professional account (not admin). One login has a client side and,
+ * optionally, a professional side: any such account may start pro onboarding.
+ */
+export async function requireAccount(locale: Locale, next = `/${locale}/pro`) {
+  const user = await requireUser(locale, next);
+  if (user.role === "ADMIN") redirect(`/${locale}/admin`);
   return user;
 }
 
-/** A PRO with a profile; sends them to onboarding otherwise. */
+/** An account with a professional profile; sends others to onboarding ("become a professional"). */
 export async function requirePro(locale: Locale) {
-  const user = await requireProUser(locale);
+  const user = await requireAccount(locale);
   if (!user.professional) redirect(`/${locale}/pro/onboarding`);
   return { ...user, professional: user.professional };
 }

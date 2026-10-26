@@ -1,4 +1,4 @@
-import { ProNav } from "@/components/pro/pro-nav";
+import { TabNav } from "@/components/tab-nav";
 import { getI18n } from "@/i18n/server";
 import { requirePro } from "@/lib/auth/dal";
 
@@ -9,7 +9,7 @@ export default async function ProLayout({ children }: LayoutProps<"/[locale]/pro
 
   return (
     <>
-      <ProNav
+      <TabNav
         items={[
           { href: base, label: t.dashboard.nav.overview },
           { href: `${base}/services`, label: t.dashboard.nav.services },

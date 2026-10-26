@@ -13,7 +13,7 @@ import { clientMayCancel, type BookingErrorCode } from "@/lib/scheduling/book";
 export default async function MyBookingsPage({ searchParams }: PageProps<"/[locale]/account/bookings">) {
   const { locale, t } = await getI18n();
   const user = await requireUser(locale, `/${locale}/account/bookings`);
-  const { booked, cancelled, error } = await searchParams;
+  const { booked, cancelled, error, profileClosed } = await searchParams;
 
   const bookings = await db.booking.findMany({
     where: { clientId: user.id },
@@ -33,6 +33,7 @@ export default async function MyBookingsPage({ searchParams }: PageProps<"/[loca
       <div className="mb-6 flex flex-col gap-3 empty:hidden">
         {booked && <Alert>{t.account.booked}</Alert>}
         {cancelled && <Alert>{t.account.cancelled}</Alert>}
+        {profileClosed && <Alert>{t.danger.profileClosed}</Alert>}
         {errorText && <Alert tone="danger">{errorText}</Alert>}
       </div>
 
@@ -120,6 +121,18 @@ export default async function MyBookingsPage({ searchParams }: PageProps<"/[loca
             </section>
           )}
         </div>
+      )}
+
+      {!user.professional && user.role === "CLIENT" && (
+        <Card className="mt-10 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="font-semibold">{t.account.becomeProTitle}</h2>
+            <p className="mt-1 text-sm text-muted">{t.account.becomeProText}</p>
+          </div>
+          <ButtonLink variant="secondary" href={`/${locale}/pro/onboarding`}>
+            {t.nav.becomePro}
+          </ButtonLink>
+        </Card>
       )}
     </div>
   );

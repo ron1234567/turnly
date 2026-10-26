@@ -50,6 +50,8 @@ model User {
   passwordHash String
   role         Role     @default(CLIENT)
   locale       String   @default("en")
+  /// Set when the account is deleted: personal fields are wiped, booking history stays for the other side.
+  deletedAt    DateTime?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -83,6 +85,8 @@ model ProfessionalProfile {
   cancellationPolicyHours Int      @default(24)
   minNoticeMinutes        Int      @default(60)
   bookingWindowDays       Int      @default(60)
+  /// Set when the pro closes their professional side. Upcoming bookings are cancelled; it can be reopened.
+  closedAt                DateTime?
   createdAt               DateTime @default(now())
   updatedAt               DateTime @updatedAt
 
@@ -206,4 +210,25 @@ model CalendarConnection {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, provider])
+}
+
+enum AccountEventType {
+  PROFILE_CLOSED
+  PROFILE_REOPENED
+  ACCOUNT_DELETED
+}
+
+/// Append-only history of account lifecycle changes, kept for records and never shown in the app.
+/// `userId` is deliberately not a foreign key, so history survives even if a user row is removed later.
+model AccountEvent {
+  id                  String           @id @default(cuid())
+  userId              String
+  type                AccountEventType
+  /// JSON snapshot of the user/profile data as it was right before the change (never password hashes).
+  snapshot            String
+  /// JSON array of booking ids this change cancelled.
+  cancelledBookingIds String           @default("[]")
+  createdAt           DateTime         @default(now())
+
+  @@index([userId, createdAt])
 }

@@ -11,6 +11,7 @@ export function searchProfessionals({ q, category, city }: ProSearch) {
   return db.professionalProfile.findMany({
     where: {
       isPublished: true,
+      closedAt: null,
       category: category ? { slug: category } : undefined,
       city: city?.trim() ? { contains: city.trim() } : undefined,
       OR: text
@@ -34,7 +35,7 @@ export type ProSearchResult = Awaited<ReturnType<typeof searchProfessionals>>[nu
 
 export function getPublishedPro(slug: string) {
   return db.professionalProfile.findFirst({
-    where: { slug, isPublished: true },
+    where: { slug, isPublished: true, closedAt: null },
     include: {
       category: true,
       services: { where: { active: true }, orderBy: { createdAt: "asc" } },

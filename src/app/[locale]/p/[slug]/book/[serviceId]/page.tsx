@@ -24,6 +24,7 @@ export default async function BookPage({ params, searchParams }: PageProps<"/[lo
   const pro = service.professional;
 
   const user = await getCurrentUser();
+  const isOwner = user?.professional?.id === pro.id;
   const rescheduleOf =
     typeof reschedule === "string" && user
       ? (await db.booking.findFirst({ where: { id: reschedule, clientId: user.id, status: "CONFIRMED" } }))?.id
@@ -58,17 +59,21 @@ export default async function BookPage({ params, searchParams }: PageProps<"/[lo
         </div>
       )}
 
-      <BookingWidget
-        locale={locale}
-        t={{ booking: t.booking, common: t.common }}
-        serviceId={service.id}
-        timezone={pro.timezone}
-        initialDays={initialDays}
-        firstDate={firstDate}
-        isLoggedIn={Boolean(user)}
-        loginHref={`/${locale}/login?next=${encodeURIComponent(here)}`}
-        rescheduleOf={rescheduleOf}
-      />
+      {isOwner ? (
+        <Alert tone="info">{t.booking.ownService}</Alert>
+      ) : (
+        <BookingWidget
+          locale={locale}
+          t={{ booking: t.booking, common: t.common }}
+          serviceId={service.id}
+          timezone={pro.timezone}
+          initialDays={initialDays}
+          firstDate={firstDate}
+          isLoggedIn={Boolean(user)}
+          loginHref={`/${locale}/login?next=${encodeURIComponent(here)}`}
+          rescheduleOf={rescheduleOf}
+        />
+      )}
     </div>
   );
 }

@@ -70,9 +70,11 @@ export async function notifyBookingConfirmed(bookingId: string) {
   }
 }
 
-export async function notifyBookingCancelled(bookingId: string) {
+/** Emails both sides, except `skipUserId` (whoever caused it, e.g. a pro closing their profile) and deleted accounts. */
+export async function notifyBookingCancelled(bookingId: string, opts: { skipUserId?: string } = {}) {
   const b = await loadBooking(bookingId);
-  for (const recipient of [b.client, b.professional.user]) {
+  const recipients = [b.client, b.professional.user].filter((r) => r.id !== opts.skipUserId && !r.deletedAt);
+  for (const recipient of recipients) {
     const { locale, t } = strings(recipient);
     const when = formatDateTime(b.startAt, b.professional.timezone, locale);
     const vars = { name: recipient.name, service: b.service.name, when };

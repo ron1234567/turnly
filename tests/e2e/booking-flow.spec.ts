@@ -77,6 +77,108 @@ test("a new professional sets up a page and a client books it", async ({ page })
   await expect(page.getByText("First visit")).toBeVisible();
 });
 
+test("a professional can book another professional, but not themselves", async ({ page }) => {
+  // Seeded barber (prisma/seed.ts).
+  await page.goto("/en/login");
+  await page.getByLabel("Email", { exact: true }).fill("avi@demo.test");
+  await page.getByLabel("Password", { exact: true }).fill("demo1234");
+  await page.getByRole("button", { name: "Log in" }).last().click();
+  await expect(page).toHaveURL(/\/en\/pro$/);
+
+  await page.goto("/en/p/avi-barbershop");
+  await expect(page.getByText("This is your page")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Book", exact: true })).toHaveCount(0);
+
+  await page.goto("/en/p/dr-maya-levi");
+  await page.getByRole("link", { name: "Book", exact: true }).first().click();
+  await page.locator("[aria-pressed]:not([disabled])").first().click();
+  await page.getByRole("button", { name: /^\d\d:\d\d$/ }).first().click();
+  await page.getByRole("button", { name: "Confirm booking" }).click();
+
+  await expect(page).toHaveURL(/\/en\/account\/bookings\?booked=/);
+  await expect(page.getByText(/Initial assessment · Dr\. Maya Levi/)).toBeVisible();
+  // Same login, two sides: the header switches between them.
+  const client = page.getByRole("banner").getByRole("link", { name: "My bookings", exact: true });
+  const professional = page.getByRole("banner").getByRole("link", { name: "Client bookings", exact: true });
+  await expect(client).toHaveAttribute("aria-current", "page");
+  await professional.click();
+  await expect(page).toHaveURL(/\/en\/pro$/);
+  await expect(professional).toHaveAttribute("aria-current", "page");
+});
+
+test("a client becomes a professional on the same account", async ({ page }) => {
+  const email = `switch-${Date.now()}@e2e.test`;
+  await register(page, { name: "Lior Peretz", email }, "client");
+  await expect(page).toHaveURL(/\/en$/);
+  await expect(page.getByRole("banner").getByRole("link", { name: "My bookings" })).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("link", { name: "Client bookings", exact: true })).toHaveCount(0);
+
+  await page.goto("/en/account/bookings");
+  await page.getByRole("main").getByRole("link", { name: "Become a professional" }).click();
+  await expect(page).toHaveURL(/\/en\/pro\/onboarding$/);
+  await page.getByLabel("Business or display name", { exact: true }).fill("Lior Fitness");
+  await page.locator('select[name="categoryId"]').selectOption({ label: "Personal trainer" });
+  await page.getByRole("button", { name: "Create my profile" }).click();
+
+  await expect(page).toHaveURL(/\/en\/pro\/services$/);
+  await page.getByRole("banner").getByRole("link", { name: "My bookings", exact: true }).click();
+  await expect(page).toHaveURL(/\/en\/account\/bookings$/);
+  // Now a professional: the "become a professional" prompt is gone.
+  await expect(page.getByRole("main").getByRole("link", { name: "Become a professional" })).toHaveCount(0);
+});
+
+test("a professional closes their profile, then deletes their account", async ({ page }) => {
+  // Seeded lawyer (prisma/seed.ts); no other test uses this account.
+  await page.goto("/en/login");
+  await page.getByLabel("Email", { exact: true }).fill("noa@demo.test");
+  await page.getByLabel("Password", { exact: true }).fill("demo1234");
+  await page.getByRole("button", { name: "Log in" }).last().click();
+  await expect(page).toHaveURL(/\/en\/pro$/);
+
+  // Close only the professional side.
+  await page.goto("/en/pro/settings");
+  const confirmPassword = page.getByLabel("Enter your password to confirm", { exact: true });
+  await confirmPassword.fill("not-my-password");
+  await page.getByLabel("I understand this can't be undone").check();
+  await page.getByRole("button", { name: "Close my professional profile" }).click();
+  await expect(page.getByText("Wrong password.")).toBeVisible();
+
+  await confirmPassword.fill("demo1234");
+  await page.getByLabel("I understand this can't be undone").check();
+  await page.getByRole("button", { name: "Close my professional profile" }).click();
+  await expect(page).toHaveURL(/\/en\/account\/bookings\?profileClosed=1/);
+  await expect(page.getByText("Your professional profile was closed.")).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("link", { name: "Client bookings", exact: true })).toHaveCount(0);
+  await page.goto("/en/p/noa-ben-david-law");
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+
+  // Reopen it through "Become a professional": same account, profile back as a draft.
+  await page.goto("/en/account/bookings");
+  await page.getByRole("main").getByRole("link", { name: "Become a professional" }).click();
+  await page.getByLabel("Business or display name", { exact: true }).fill("Adv. Noa Ben-David");
+  await page.getByLabel("Page address", { exact: true }).fill("noa-ben-david-law");
+  await page.locator('select[name="categoryId"]').selectOption({ label: "Lawyer" });
+  await page.getByRole("button", { name: "Create my profile" }).click();
+  await expect(page).toHaveURL(/\/en\/pro$/);
+  await expect(page.getByText("Your page is not published yet")).toBeVisible();
+
+  // Then delete the whole account (which closes the reopened profile too).
+  await page.goto("/en/account/settings");
+  await expect(page.getByText("Your professional profile is closed too")).toBeVisible();
+  await page.getByLabel("Enter your password to confirm", { exact: true }).fill("demo1234");
+  await page.getByLabel("I understand this can't be undone").check();
+  await page.getByRole("button", { name: "Delete my account" }).click();
+  await expect(page).toHaveURL(/\/en\?accountDeleted=1/);
+  await expect(page.getByText("Your account was deleted.")).toBeVisible();
+  await expect(page.getByRole("banner").getByRole("link", { name: "Log in" })).toBeVisible();
+
+  await page.goto("/en/login");
+  await page.getByLabel("Email", { exact: true }).fill("noa@demo.test");
+  await page.getByLabel("Password", { exact: true }).fill("demo1234");
+  await page.getByRole("button", { name: "Log in" }).last().click();
+  await expect(page.getByText("Wrong email or password.")).toBeVisible();
+});
+
 test("Hebrew pages render right-to-left", async ({ page }) => {
   await page.goto("/he");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");

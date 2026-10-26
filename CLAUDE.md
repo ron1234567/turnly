@@ -47,7 +47,29 @@ How to get the locale depends on where the code runs:
 ### Auth
 `src/lib/auth/session.ts` keeps a jose-signed JWT holding only `userId` in an httpOnly cookie (`SESSION_SECRET` in `.env`). `src/lib/auth/dal.ts` is the only place that turns the cookie into a user:
 - `getCurrentUser()` is React-`cache`d per request.
-- `requireUser`, `requireProUser` (PRO role, may lack a profile), `requirePro` (redirects to onboarding without a profile) and `requireAdmin` guard pages.
+- `requireUser`, `requireAccount` (any non-admin account), `requirePro` (sends accounts without a professional profile to onboarding) and `requireAdmin` guard pages.
+
+One login has two sides. Every account has a **client side**: book, then manage bookings at `/account/bookings`. An account can also have a **professional side**, which is having a `ProfessionalProfile`.
+- Any client can add the professional side later via `/pro/onboarding` ("Become a professional"). Creating the profile also sets `role` to `PRO`, in the same transaction.
+- Accounts that have both sides get a two-button switch in the header (`src/components/mode-switch.tsx`): "My bookings" | "Client bookings" (Hebrew: "תורים שלי" | "תורי לקוחות"). The active side follows the URL: anything under `/pro` is the professional side.
+- `ADMIN` is the only role that gates access by itself; admins get no professional side.
+- Booking rights come from the relationship to the booking (`clientId` vs. the professional's `userId`), never from `role`.
+- A pro can't book their own services: `createBooking` throws `FORBIDDEN`, and the pro's own public and booking pages show a notice instead of booking controls.
+
+The two sides can be removed separately (`src/lib/account.ts`, tested in `account.test.ts`). Both actions require the password and an "I understand" box, and both cancel only *upcoming* bookings (then email the other side).
+- **Closing the professional profile** (pro Settings) sets `ProfessionalProfile.closedAt`, unpublishes it and sets `role` back to `CLIENT`. The account and its client side stay.
+  - `getCurrentUser()` reports a closed profile as `professional: null`.
+  - Onboarding reopens a closed profile (as a draft, keeping its services and hours) instead of creating a new one.
+  - Invariant: a closed profile is never published. The admin publish toggle skips closed profiles, and public queries also filter `closedAt: null`.
+- **Deleting the account** (`/account/settings`) never deletes rows, because cascades would wipe the other side's booking history. Instead it:
+  - sets `User.deletedAt` and anonymizes the user: the email becomes `deleted-<id>@deleted.invalid` (freeing the real one), the name becomes "Deleted user", the phone is cleared and the password is made unusable;
+  - clears the notes on that user's bookings as a client;
+  - closes the professional profile and renames its slug to `deleted-<id>`.
+
+  A deleted user's session is rejected by `getCurrentUser()`.
+- **History**: every close, reopen and delete appends an `AccountEvent` row in the same transaction. The row holds a JSON snapshot of the data *before* the change (the original email, name, phone, profile and booking notes for a deletion; never `passwordHash`) plus the ids of the bookings it cancelled.
+  - The table is internal: no page or action reads it, and `userId` is intentionally not a foreign key.
+  - Any new lifecycle change should go through `src/lib/account.ts` so it gets recorded too. `notifyBookingCancelled` never emails deleted accounts. The pro dashboard shows the localized `t.common.deletedUser` instead of the stored name. Admin accounts can't be deleted from the app.
 
 Server actions in `src/app/actions/*` re-check the user and ownership themselves. They never trust ids from the form without scoping by the user's professional id, e.g. `updateMany({ where: { id, professionalId } })`.
 
@@ -90,4 +112,5 @@ RTL rules:
 ## Gotchas
 - Don't edit source files with PowerShell `Get-Content`/`Set-Content`. They use the ANSI codepage and add a BOM, which corrupts the Hebrew strings (this already happened once in a test file). Use the editor tools, or Node's `fs` with `utf8`.
 - `.env` must stay BOM-free, or dotenv misreads the first key.
+- After `prisma migrate dev` + `prisma generate`, **restart the dev server**. `src/lib/db.ts` caches the Prisma client on `globalThis` across hot reloads, so a running dev server keeps the old client and throws `PrismaClientValidationError` on new fields.
 - `Intl.supportedValuesOf("timeZone")` returns CLDR names (e.g. `Asia/Calcutta`). Timezone validation therefore uses `Intl.DateTimeFormat` instead of membership in that list.

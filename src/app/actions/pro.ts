@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { reopenProfessionalProfile } from "@/lib/account";
 import { getCurrentUser } from "@/lib/auth/dal";
 import { db } from "@/lib/db";
 import { hhmmToMinutes, slugify } from "@/lib/format";
@@ -11,15 +12,16 @@ import { getDictionary } from "@/i18n/dictionaries";
 
 export type FormState = { error?: string; ok?: boolean; fieldErrors?: Record<string, string> } | undefined;
 
-async function requireProUserId(locale: Locale) {
+/** Any signed-in client or professional; admins don't get a professional side. */
+async function requireAccount(locale: Locale) {
   const user = await getCurrentUser();
   if (!user) redirect(`/${locale}/login`);
-  if (user.role !== "PRO") redirect(`/${locale}`);
+  if (user.role === "ADMIN") redirect(`/${locale}/admin`);
   return user;
 }
 
 async function requireProfile(locale: Locale) {
-  const user = await requireProUserId(locale);
+  const user = await requireAccount(locale);
   if (!user.professional) redirect(`/${locale}/pro/onboarding`);
   return user.professional;
 }
@@ -59,7 +61,7 @@ const policySchema = z.object({
 export async function saveProfile(_: FormState, formData: FormData): Promise<FormState> {
   const locale = localeFrom(formData);
   const t = getDictionary(locale);
-  const user = await requireProUserId(locale);
+  const user = await requireAccount(locale);
 
   const raw = Object.fromEntries(formData);
   if (!raw.slug && typeof raw.displayName === "string") raw.slug = slugify(raw.displayName);
@@ -84,17 +86,28 @@ export async function saveProfile(_: FormState, formData: FormData): Promise<For
     return { ok: true };
   }
 
+  // A previously closed profile is reopened (as a draft) with the new details, keeping its services and hours.
+  if (await reopenProfessionalProfile(user.id, data)) {
+    revalidatePath(`/${locale}`, "layout");
+    redirect(`/${locale}/pro`);
+  }
+
   // New profile: start with typical working hours so the pro only has to adjust them.
+  // A client who becomes a professional keeps the same account and their bookings.
   const workdays = data.timezone === "Asia/Jerusalem" ? [7, 1, 2, 3, 4] : [1, 2, 3, 4, 5];
-  await db.professionalProfile.create({
-    data: {
-      ...data,
-      userId: user.id,
-      availabilityRules: {
-        create: workdays.map((weekday) => ({ weekday, startMinute: 9 * 60, endMinute: 17 * 60 })),
+  await db.$transaction([
+    db.professionalProfile.create({
+      data: {
+        ...data,
+        userId: user.id,
+        availabilityRules: {
+          create: workdays.map((weekday) => ({ weekday, startMinute: 9 * 60, endMinute: 17 * 60 })),
+        },
       },
-    },
-  });
+    }),
+    db.user.update({ where: { id: user.id }, data: { role: "PRO" } }),
+  ]);
+  revalidatePath(`/${locale}`, "layout");
   redirect(`/${locale}/pro/services`);
 }
 

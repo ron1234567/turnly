@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-export function ProNav({ items }: { items: { href: string; label: string }[] }) {
+/** Underlined section tabs (pro dashboard, account pages). */
+export function TabNav({ items }: { items: { href: string; label: string }[] }) {
   const pathname = usePathname();
   return (
     <nav className="-mx-1 mb-6 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line">
