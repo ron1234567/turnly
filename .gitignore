@@ -54,3 +54,6 @@ next-env.d.ts
 
 # personal Claude Code settings
 /.claude/settings.local.json
+
+# vercel (.env* is already covered above, with the .env.example exception)
+.vercel

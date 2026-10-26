@@ -1,6 +1,9 @@
 /**
  * Development seed: categories, demo professionals, a demo client and an admin.
- * Wipes existing data first. Run with `npm run db:seed`.
+ * Wipes existing data first. Run with `npm run db:seed`. Only runs against a local SQLite file.
+ *
+ * `--categories-only` just upserts the categories and deletes nothing; that is the mode used for a
+ * deployed (Turso) database: `npx tsx prisma/seed.ts --categories-only` with the Turso env vars set.
  *
  * Demo accounts (all use the password `demo1234`):
  *   client@demo.test   — client with a couple of bookings
@@ -11,14 +14,16 @@
  *   admin@demo.test    — admin
  */
 import "dotenv/config";
-import { PrismaLibSql } from "@prisma/adapter-libsql";
 import bcrypt from "bcryptjs";
 import { DateTime } from "luxon";
-import { PrismaClient } from "../src/generated/prisma/client";
+import { databaseConfig, db } from "../src/lib/db";
 
 if (process.env.NODE_ENV === "production") throw new Error("Refusing to seed a production database");
 
-const db = new PrismaClient({ adapter: new PrismaLibSql({ url: process.env.DATABASE_URL! }) });
+const CATEGORIES_ONLY = process.argv.includes("--categories-only");
+if (!CATEGORIES_ONLY && !databaseConfig().url.startsWith("file:")) {
+  throw new Error("The full demo seed wipes data; it only runs against a local SQLite file. Use --categories-only.");
+}
 const PASSWORD = "demo1234";
 const TZ = "Asia/Jerusalem";
 
@@ -132,6 +137,14 @@ function nextWorkday(weekdays: number[], hhmm: string, skip = 0) {
 }
 
 async function main() {
+  if (CATEGORIES_ONLY) {
+    for (const [i, [slug, nameEn, nameHe, icon]] of categories.entries()) {
+      await db.category.upsert({ where: { slug }, create: { slug, nameEn, nameHe, icon, sortOrder: i }, update: {} });
+    }
+    console.log(`Upserted ${categories.length} categories; nothing else changed.`);
+    return;
+  }
+
   // Children before parents.
   await db.notification.deleteMany();
   await db.booking.deleteMany();

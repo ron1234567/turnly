@@ -109,6 +109,22 @@ RTL rules:
 
 `Field` deliberately keeps hint and error text outside the `<label>` so they don't become part of the control's accessible name. The Playwright tests rely on this via `getByLabel(..., { exact: true })`.
 
+## Deployment (Vercel + Turso)
+
+Vercel project `ron3-3c30/turnly`; production URL https://turnly-rho.vercel.app. Deploy from the CLI with `vercel deploy` (preview) or `vercel deploy --prod`. The GitHub repo isn't connected, so pushes don't auto-deploy.
+- **Database**: Turso (libSQL), provisioned through the Vercel Marketplace as `turnly-db`; one database for both preview and production. The integration sets `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`.
+  - Deployments have **no** `DATABASE_URL`, so `databaseConfig()` in `src/lib/db.ts` falls back to the Turso variables.
+  - Locally, `DATABASE_URL` (the SQLite file) always wins, so local runs never touch Turso unless you set it on purpose.
+- **Env vars on Vercel**: `TURSO_*`, `SESSION_SECRET` (separate random values for production and preview) and `APP_URL` (production).
+- **`.vercelignore`** keeps `.env*` and local `*.db` files out of uploads. A local `.env` would otherwise set `DATABASE_URL` on Vercel and break the database connection.
+- **Schema changes reach Turso through `scripts/migrate-turso.mts`, not Prisma.** The Prisma CLI can't migrate a `libsql://` URL. The script applies each `prisma/migrations/*` folder once, in order, tracked in `_turso_migrations`. Run it before deploying code that needs the new schema:
+  ```powershell
+  vercel env pull .env.turso --environment=production --yes   # git-ignored; contains secrets
+  # load TURSO_DATABASE_URL / TURSO_AUTH_TOKEN from .env.turso into the shell env, then:
+  npx tsx scripts/migrate-turso.mts
+  ```
+- **Seeding Turso**: only `npx tsx prisma/seed.ts --categories-only`, with `DATABASE_URL` set to the Turso URL for that command. The full demo seed wipes data and refuses to run against anything but a `file:` URL.
+
 ## Gotchas
 - Don't edit source files with PowerShell `Get-Content`/`Set-Content`. They use the ANSI codepage and add a BOM, which corrupts the Hebrew strings (this already happened once in a test file). Use the editor tools, or Node's `fs` with `utf8`.
 - `.env` must stay BOM-free, or dotenv misreads the first key.

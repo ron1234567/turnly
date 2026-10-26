@@ -1,0 +1,17 @@
+# Never upload local secrets or databases. Deployments get their config from Vercel env vars
+# (TURSO_DATABASE_URL, TURSO_AUTH_TOKEN, SESSION_SECRET); a local .env with DATABASE_URL would
+# otherwise point the deployed app at a SQLite file.
+.env*
+!.env.example
+prisma/*.db
+prisma/*.db-journal
+
+# Build output, generated code and tooling that the build recreates or doesn't need
+node_modules
+.next
+src/generated
+test-results
+playwright-report
+.agents
+.claude
+skills-lock.json
